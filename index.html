@@ -11,6 +11,8 @@ input,button{font:inherit;border:0;border-radius:40px;padding:14px;margin:5px 0;
 .person{display:flex;gap:12px;align-items:center;text-align:left;border-radius:18px}.person img,.ph{width:42px;height:42px;border-radius:50%;background:#444;object-fit:cover;flex:none}
 img.shot,video{max-width:100%;border-radius:16px}
 #msg{position:fixed;bottom:12px;left:16px;right:16px;text-align:center}
+.row .x{width:46px;height:46px;border-radius:50%;background:#1c1c1e;padding:0;flex:none}.x{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:#1c1c1e;padding:0}
+.search{flex:1;display:flex;align-items:center;gap:8px;background:#1c1c1e;border-radius:40px;padding:0 16px}.search svg{flex:none}.search input{min-width:0;outline:0;background:none}
 </style></head><body>
 <div id="login"><input id="pin" type="password" inputmode="numeric" maxlength="6" aria-label="Парола"><button class="white" id="in">Вход</button></div>
 <div id="panel" hidden></div><p id="msg" role="status"></p>
@@ -33,11 +35,13 @@ $('setlink').onclick=async()=>{if(await call('admin_set_video_url',{p_url:$('lin
 if(url)$('rm').onclick=async()=>{if(await call('admin_remove_video')){media();say('Видеото е премахнато')}};
 $('up').onclick=async()=>{const f=$('file').files[0];if(!f||f.size>52428800)return say('Изберете видео до 50 MB');$('up').disabled=true;say('Качване...');const t=await call('admin_ticket');if(!t)return;
 const name=t+(f.type=='video/webm'?'.webm':'.mp4'),{error}=await db.storage.from('media').upload(name,f,{contentType:f.type});if(error){$('up').disabled=false;$('verr').textContent='Качването не успя: '+error.message;return say('Грешка при качване')}
-if(await call('set_video',{p_ticket:t,p_url:db.storage.from('media').getPublicUrl(name).data.publicUrl})){say('Видеото е качено');media()}}}
+const{error:e2}=await db.rpc('set_video',{p_ticket:t,p_url:db.storage.from('media').getPublicUrl(name).data.publicUrl});
+if(e2){$('up').disabled=false;$('verr').textContent=e2.message;return}
+say('Видеото е качено');media()}}
 const pic=u=>u.profile?.photo?`<img src="${esc(u.profile.photo)}" alt="">`:'<span class="ph"></span>';
 async function list(view){const users=await call('admin_people',{p_q:''}),tx=view=='tx'?await call('admin_tx'):[];if(!users||!tx)return;
 const tabs={users:[['Invested',u=>u.invested],['No invest',u=>!u.invested]],tx:[['Депозити',t=>t.type=='deposit'],['Тегления',t=>t.type=='withdrawal']],verify:[['Със снимка',u=>u.selfie],['Без снимка',u=>!u.selfie]]}[view];
-P.innerHTML=`<div class="row"><button id="x" style="width:52px">✕</button><input id="q" placeholder="🔍 Търсене"></div><div class="row" id="tabs"></div><div id="list"></div>`;$('x').onclick=home;
+P.innerHTML=`<div class="row"><button id="x" class="x" aria-label="Затвори"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><label class="search"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" placeholder="Търсене"></label></div><div class="row" id="tabs"></div><div id="list"></div>`;$('x').onclick=home;
 if(!tabs){$('list').textContent='Блокирането ще добавим по-късно.';return}
 let tab=0;const all=view=='tx'?tx:users;
 const draw=()=>{const s=$('q').value.toLowerCase(),hit=x=>((x.profile?.name||x.name||'')+' '+x.phone).toLowerCase().includes(s);
@@ -47,7 +51,7 @@ b.innerHTML=view=='tx'?`<span style="flex:1">${esc(x.name||x.phone)}<small>${new
 b.onclick=()=>{const u=view=='tx'?users.find(y=>y.id==x.account_id):x;if(u)person(u,view)};L.append(b)})};
 $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t){tab=+t;draw()}};$('q').oninput=draw;draw()}
 function person(u,view){const F={name:'Име и фамилия',username:'Username',email:'Имейл',birth:'Дата на раждане',citizen:'Гражданство',address:'Адрес'};
-P.innerHTML=`<button id="x" style="width:52px">✕</button><div class="card">${pic(u)}${Object.keys(F).map(k=>`<small>${F[k]}</small><input id="f_${k}" value="${esc(u.profile[k])}" type="${k=='birth'?'date':'text'}">`).join('')}<small>Телефон</small><input id="phone" value="${esc(u.phone)}"><small>Нов PIN (празно = без промяна)</small><input id="np" type="password" inputmode="numeric" maxlength="6"><button class="white" id="save">Запазване</button></div>
+P.innerHTML=`<button id="x" class="x" aria-label="Затвори"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="card">${pic(u)}${Object.keys(F).map(k=>`<small>${F[k]}</small><input id="f_${k}" value="${esc(u.profile[k])}" type="${k=='birth'?'date':'text'}">`).join('')}<small>Телефон</small><input id="phone" value="${esc(u.phone)}"><small>Нов PIN (празно = без промяна)</small><input id="np" type="password" inputmode="numeric" maxlength="6"><button class="white" id="save">Запазване</button></div>
 <div class="card">Тестова транзакция<input id="am" type="number" min="1" placeholder="Сума в €"><div class="row"><button data-ty="deposit">Депозит</button><button data-ty="withdrawal">Теглене</button></div></div>
 <button id="shot" ${u.selfie?'':'disabled'}>${u.selfie?'Преглед на снимка за потвърждение':'Няма снимка за потвърждение'}</button><div id="img"></div><button class="red" id="del">Изтриване на акаунта</button>`;
 $('x').onclick=()=>list(view);
