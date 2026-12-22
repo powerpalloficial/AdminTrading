@@ -47,9 +47,10 @@ let tab=0;const all=view=='tx'?tx:users;
 const draw=()=>{const s=$('q').value.toLowerCase(),hit=x=>((x.profile?.name||x.name||'')+' '+x.phone).toLowerCase().includes(s);
 $('tabs').innerHTML=tabs.map((t,i)=>`<button class="${i==tab?'on':''}" data-t="${i}">${t[0]} (${all.filter(t[1]).length})</button>`).join('');
 const L=$('list');L.textContent='';all.filter(tabs[tab][1]).filter(hit).forEach(x=>{const b=document.createElement('button');b.className='person';
-b.innerHTML=view=='tx'?`<span style="flex:1">${esc(x.name||x.phone)}<small>${new Date(x.created_at).toLocaleString('bg-BG')}</small></span><b>${x.amount} €</b>`:pic(x)+`<span>${esc(x.profile.name||'Без име')}<small>${esc(x.phone)}</small></span>`;
+b.innerHTML=view=='tx'?`<span style="flex:1">${esc(x.name||x.phone)}<small>${new Date(x.created_at).toLocaleString('bg-BG')}</small></span><b>${x.amount} €</b>`:pic(x)+`<span>${esc(x.profile.name||'Без име')}<small>${esc(x.phone)}${view=='verify'&&x.status?' · '+ST[x.status]:''}</small></span>`;
 b.onclick=()=>{const u=view=='tx'?users.find(y=>y.id==x.account_id):x;if(u)person(u,view)};L.append(b)})};
 $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t){tab=+t;draw()}};$('q').oninput=draw;draw()}
+const ST={pending:'Чака преглед',approved:'Одобрен',rejected:'Отхвърлен'};
 function person(u,view){const F={name:'Име и фамилия',username:'Username',email:'Имейл',birth:'Дата на раждане',citizen:'Гражданство',address:'Адрес'};
 P.innerHTML=`<button id="x" class="x" aria-label="Затвори"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="card">${pic(u)}${Object.keys(F).map(k=>`<small>${F[k]}</small><input id="f_${k}" value="${esc(u.profile[k])}" type="${k=='birth'?'date':'text'}">`).join('')}<small>Телефон</small><input id="phone" value="${esc(u.phone)}"><small>Нов PIN (празно = без промяна)</small><input id="np" type="password" inputmode="numeric" maxlength="6"><button class="white" id="save">Запазване</button></div>
 <div class="card">Тестова транзакция<input id="am" type="number" min="1" placeholder="Сума в €"><div class="row"><button data-ty="deposit">Депозит</button><button data-ty="withdrawal">Теглене</button></div></div>
@@ -57,6 +58,8 @@ P.innerHTML=`<button id="x" class="x" aria-label="Затвори"><svg viewBox="
 $('x').onclick=()=>list(view);
 $('save').onclick=async()=>{const d={};for(const k in F)d[k]=$('f_'+k).value.trim();if(await call('admin_save',{p_id:u.id,p_data:d,p_phone:$('phone').value.replace(/\s/g,''),p_pin:$('np').value})){Object.assign(u.profile,d);u.phone=$('phone').value;say('Запазено')}};
 P.querySelectorAll('[data-ty]').forEach(b=>b.onclick=async()=>{const a=+$('am').value;if(!(a>0))return say('Въведете сума');b.disabled=true;if(await call('admin_add_tx',{p_id:u.id,p_type:b.dataset.ty,p_amount:a})){$('am').value='';say('Добавено')}b.disabled=false});
-$('shot').onclick=async()=>{const p=await call('admin_selfie',{p_id:u.id});if(p)$('img').innerHTML=`<img class="shot" src="${esc(p)}" alt="Снимка">`};
+$('shot').onclick=async()=>{const p=await call('admin_selfies',{p_id:u.id});if(!p||p===true)return;
+$('img').innerHTML=`<p>Статус: <b id="st">${ST[p.status]}</b></p>`+[['Отпред',p.front],['Наляво',p.left],['Надясно',p.right]].filter(x=>x[1]).map(x=>`<small>${x[0]}</small><img class="shot" src="${esc(x[1])}" alt="${x[0]}">`).join('')+'<button class="white" id="yes">Одобряване</button><button class="red" id="no">Отхвърляне</button>';
+for(const[id,ok]of[['yes',true],['no',false]])$(id).onclick=async()=>{if(await call('admin_verify',{p_id:u.id,p_ok:ok})){u.status=ok?'approved':'rejected';$('st').textContent=ST[u.status];say('Запазено')}}};
 let sure;$('del').onclick=async e=>{if(!sure){sure=true;e.target.textContent='Натиснете пак за потвърждение';return}if(await call('admin_delete',{p_id:u.id}))list(view)}}
 </script></body></html>
