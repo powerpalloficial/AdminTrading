@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Trading Админ</title>
+<style>
+:root{color-scheme:dark}
+body{background:#000;color:#fff;font-family:system-ui,sans-serif;max-width:420px;margin:auto;padding:24px}
+input,button,video{box-sizing:border-box;width:100%;margin:6px 0;border-radius:16px;border:0;font:inherit}
+input{background:#1c1c1e;color:#fff;padding:15px}
+button{background:#fff;color:#000;padding:15px;font-weight:700;border-radius:40px;cursor:pointer}
+button:disabled{opacity:.4}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<h1>Админ панел</h1>
+<div id="login">
+  <input id="email" type="email" placeholder="Имейл">
+  <input id="pass" type="password" placeholder="Парола">
+  <button id="in">Влизане</button>
+</div>
+<div id="panel" hidden>
+  <p>Видео за началния екран (MP4, до 50 MB)</p>
+  <input id="file" type="file" accept="video/mp4,video/webm">
+  <button id="up">Качване</button>
+  <video id="preview" controls muted playsinline hidden></video>
+  <button id="out">Изход</button>
+</div>
+<p id="msg" role="status"></p>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db=supabase.createClient('https://pazdgvwvfxzwvtorecwy.supabase.co','sb_publishable_dz2I_PXUmurDvVuPCx2GIQ_9dlyOHh9');
+const $=id=>document.getElementById(id);
+const say=t=>$('msg').textContent=t;
+let current='';
+function preview(url){current=url||'';$('preview').hidden=!url;if(url)$('preview').src=url}
+async function show(){
+  const{data:{session}}=await db.auth.getSession();
+  let ok=false;
+  if(session){const{data,error}=await db.rpc('is_admin');ok=data===true;
+    if(!ok){say(error?error.message:'Този потребител не е админ');await db.auth.signOut()}}
+  $('login').hidden=ok;$('panel').hidden=!ok;
+  if(ok){const{data}=await db.from('settings').select('value').eq('key','intro_video').maybeSingle();preview(data?.value)}
+}
+$('in').onclick=async()=>{say('');const{error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('pass').value});if(error)say(error.message);else show()};
+$('out').onclick=async()=>{await db.auth.signOut();say('');show()};
+$('up').onclick=async()=>{
+  const f=$('file').files[0];
+  if(!f)return say('Изберете видео');
+  if(f.size>50*1024*1024)return say('Файлът е над 50 MB');
+  $('up').disabled=true;say('Качване...');
+  const name='intro-'+Date.now()+(f.type=='video/webm'?'.webm':'.mp4');
+  let{error}=await db.storage.from('media').upload(name,f,{contentType:f.type});
+  if(!error){
+    const url=db.storage.from('media').getPublicUrl(name).data.publicUrl;
+    ({error}=await db.from('settings').upsert({key:'intro_video',value:url}));
+    if(!error){if(current)await db.storage.from('media').remove([current.split('/').pop()]);preview(url)}
+  }
+  say(error?error.message:'Видеото е качено');$('up').disabled=false;
+};
+show();
+</script>
+</body>
+</html>
