@@ -17,8 +17,7 @@ button:disabled{opacity:.4}
 <body>
 <h1>Админ панел</h1>
 <div id="login">
-  <input id="email" type="email" placeholder="Имейл">
-  <input id="pass" type="password" placeholder="Парола">
+  <input id="pin" type="password" inputmode="numeric" maxlength="6" placeholder="Код за достъп">
   <button id="in">Влизане</button>
 </div>
 <div id="panel" hidden>
@@ -34,33 +33,31 @@ button:disabled{opacity:.4}
 const db=supabase.createClient('https://pazdgvwvfxzwvtorecwy.supabase.co','sb_publishable_dz2I_PXUmurDvVuPCx2GIQ_9dlyOHh9');
 const $=id=>document.getElementById(id);
 const say=t=>$('msg').textContent=t;
-let current='';
-function preview(url){current=url||'';$('preview').hidden=!url;if(url)$('preview').src=url}
-async function show(){
-  const{data:{session}}=await db.auth.getSession();
-  let ok=false;
-  if(session){const{data,error}=await db.rpc('is_admin');ok=data===true;
-    if(!ok){say(error?error.message:'Този потребител не е админ');await db.auth.signOut()}}
-  $('login').hidden=ok;$('panel').hidden=!ok;
-  if(ok){const{data}=await db.from('settings').select('value').eq('key','intro_video').maybeSingle();preview(data?.value)}
-}
-$('in').onclick=async()=>{say('');const{error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('pass').value});if(error)say(error.message);else show()};
-$('out').onclick=async()=>{await db.auth.signOut();say('');show()};
+let code='';
+const preview=url=>{$('preview').hidden=!url;if(url)$('preview').src=url};
+const login=v=>{$('login').hidden=v;$('panel').hidden=!v};
+$('in').onclick=async()=>{say('');const c=$('pin').value;const{data,error}=await db.rpc('admin_check',{p_code:c});
+  if(error)return say(error.message);if(!data)return say('Грешен код');
+  code=c;$('pin').value='';login(true);
+  const r=await db.from('settings').select('value').eq('key','intro_video').maybeSingle();preview(r.data?.value)};
+$('out').onclick=()=>{code='';say('');login(false)};
 $('up').onclick=async()=>{
   const f=$('file').files[0];
   if(!f)return say('Изберете видео');
   if(f.size>50*1024*1024)return say('Файлът е над 50 MB');
   $('up').disabled=true;say('Качване...');
-  const name='intro-'+Date.now()+(f.type=='video/webm'?'.webm':'.mp4');
-  let{error}=await db.storage.from('media').upload(name,f,{contentType:f.type});
-  if(!error){
-    const url=db.storage.from('media').getPublicUrl(name).data.publicUrl;
-    ({error}=await db.from('settings').upsert({key:'intro_video',value:url}));
-    if(!error){if(current)await db.storage.from('media').remove([current.split('/').pop()]);preview(url)}
+  let{data:t,error}=await db.rpc('admin_ticket',{p_code:code});
+  if(!error&&t){
+    const name=t+(f.type=='video/webm'?'.webm':'.mp4');
+    ({error}=await db.storage.from('media').upload(name,f,{contentType:f.type}));
+    if(!error){
+      const url=db.storage.from('media').getPublicUrl(name).data.publicUrl;
+      ({error}=await db.rpc('set_video',{p_ticket:t,p_url:url}));
+      if(!error)preview(url);
+    }
   }
-  say(error?error.message:'Видеото е качено');$('up').disabled=false;
+  say(error?error.message:t?'Видеото е качено':'Влезте отново');$('up').disabled=false;
 };
-show();
 </script>
 </body>
 </html>
