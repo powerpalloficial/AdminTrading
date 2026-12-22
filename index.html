@@ -12,6 +12,7 @@ input{background:#1c1c1e;color:#fff;padding:15px}
 button{background:#fff;color:#000;padding:15px;font-weight:700;border-radius:40px;cursor:pointer}
 button:disabled{opacity:.4}
 [hidden]{display:none}
+.card{background:#111;border-radius:20px;padding:14px;margin:10px 0}.card img{max-width:100%;border-radius:16px}label{display:block;color:#999;font-size:13px}.red{background:#ff453a;color:#fff}.g{background:#2c2c2e;color:#fff}
 </style>
 </head>
 <body>
@@ -25,6 +26,7 @@ button:disabled{opacity:.4}
   <input id="file" type="file" accept="video/mp4,video/webm">
   <button id="up">Качване</button>
   <video id="preview" controls muted playsinline hidden></video>
+  <h2>Потребители</h2><input id="find" placeholder="Търсене по име или телефон"><button class="g" id="load">Покажи</button><div id="people"></div>
   <button id="out">Изход</button>
 </div>
 <p id="msg" role="status"></p>
@@ -33,30 +35,46 @@ button:disabled{opacity:.4}
 const db=supabase.createClient('https://pazdgvwvfxzwvtorecwy.supabase.co','sb_publishable_dz2I_PXUmurDvVuPCx2GIQ_9dlyOHh9');
 const $=id=>document.getElementById(id);
 const say=t=>$('msg').textContent=t;
-let code='';
+let token='';
 const preview=url=>{$('preview').hidden=!url;if(url)$('preview').src=url};
 const login=v=>{$('login').hidden=v;$('panel').hidden=!v};
-$('in').onclick=async()=>{say('');const c=$('pin').value;const{data,error}=await db.rpc('admin_check',{p_code:c});
-  if(error)return say(error.message);if(!data)return say('Грешен код');
-  code=c;$('pin').value='';login(true);
+async function call(fn,args){const{data,error}=await db.rpc(fn,{p_token:token,...args});if(error){say(error.message);return null}return data??true}
+$('in').onclick=async()=>{say('');const{data,error}=await db.rpc('admin_login',{p_code:$('pin').value});
+  if(error)return say(error.message);if(data.status!='ok')return say(data.status=='locked'?'Заключено за 15 минути':'Грешен код');
+  token=data.token;$('pin').value='';login(true);people();
   const r=await db.from('settings').select('value').eq('key','intro_video').maybeSingle();preview(r.data?.value)};
-$('out').onclick=()=>{code='';say('');login(false)};
+$('out').onclick=()=>{token='';$('people').textContent='';say('');login(false)};
+const el=(tag,props={},parent)=>{const e=Object.assign(document.createElement(tag),props);parent?.append(e);return e};
+const F={name:'Име и фамилия',username:'Username',email:'Имейл',birth:'Дата на раждане',citizen:'Гражданство',address:'Адрес'};
+async function people(){const list=await call('admin_people',{p_q:$('find').value.trim()});if(!list)return;
+  const box=$('people');box.textContent=list.length?'':'Няма намерени';
+  list.forEach(u=>{const d=el('details',{className:'card'},box);el('summary',{textContent:(u.profile.name||'Без име')+' · '+u.phone},d);
+    if(u.profile.photo)el('img',{src:u.profile.photo,width:90},d);
+    const inp={};const add=(k,l,v,type='text')=>{el('label',{textContent:l},d);inp[k]=el('input',{type,value:v||''},d)};
+    for(const k in F)add(k,F[k],u.profile[k],k=='birth'?'date':'text');
+    add('phone','Телефон',u.phone);add('pin','Нов PIN (празно = без промяна)','');
+    el('button',{textContent:'Запазване',onclick:async()=>{const data={};for(const k in F)data[k]=inp[k].value.trim();
+      if(await call('admin_save',{p_id:u.id,p_data:data,p_phone:inp.phone.value.replace(/\s/g,''),p_pin:inp.pin.value})){say('Запазено');people()}}},d);
+    const shot=el('div',{});
+    el('button',{className:'g',textContent:u.selfie?'Преглед на снимка за потвърждение':'Няма снимка за потвърждение',disabled:!u.selfie,onclick:async()=>{const p=await call('admin_selfie',{p_id:u.id});if(p){shot.textContent='';el('img',{src:p,alt:'Снимка за потвърждение'},shot)}}},d);
+    d.append(shot);
+    let sure=false;el('button',{className:'red',textContent:'Изтриване на акаунта',onclick:async e=>{if(!sure){sure=true;e.target.textContent='Натиснете пак за потвърждение';return}
+      if(await call('admin_delete',{p_id:u.id})){say('Изтрит');people()}}},d)})}
+$('load').onclick=people;
 $('up').onclick=async()=>{
   const f=$('file').files[0];
   if(!f)return say('Изберете видео');
   if(f.size>50*1024*1024)return say('Файлът е над 50 MB');
   $('up').disabled=true;say('Качване...');
-  let{data:t,error}=await db.rpc('admin_ticket',{p_code:code});
-  if(!error&&t){
+  const t=await call('admin_ticket',{});
+  if(t&&t!==true){
     const name=t+(f.type=='video/webm'?'.webm':'.mp4');
-    ({error}=await db.storage.from('media').upload(name,f,{contentType:f.type}));
-    if(!error){
+    const{error}=await db.storage.from('media').upload(name,f,{contentType:f.type});
+    if(error)say(error.message);else{
       const url=db.storage.from('media').getPublicUrl(name).data.publicUrl;
-      ({error}=await db.rpc('set_video',{p_ticket:t,p_url:url}));
-      if(!error)preview(url);
-    }
-  }
-  say(error?error.message:t?'Видеото е качено':'Влезте отново');$('up').disabled=false;
+      if(await call('set_video',{p_ticket:t,p_url:url})){preview(url);say('Видеото е качено')}}
+  }else say('Влезте отново');
+  $('up').disabled=false;
 };
 </script>
 </body>
