@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AI Trading</title>
 <style>
@@ -25,9 +26,9 @@ let token='';
 async function call(fn,args){const{data,error}=await db.rpc(fn,{p_token:token,...args});if(error){say(error.message);return null}return data??true}
 const P=$('panel');
 $('in').onclick=async()=>{const{data,error}=await db.rpc('admin_login',{p_code:$('pin').value});if(error)return say(error.message);if(data.status!='ok')return say(data.status=='locked'?'Заключено за 15 минути':'Грешна парола');token=data.token;$('pin').value='';$('login').hidden=true;P.hidden=false;home()};
-function home(){P.innerHTML=`<button id="info">Админ инфо</button><div id="stats" class="card grid" hidden></div><div class="row"><button data-v="users">User</button><button data-v="tx">Транзакции</button><button data-v="verify">Верифициране</button><button data-v="block">Блокиране</button></div><button id="media">Видео и снимки</button><button class="red" id="wipe">Изтриване на базата данни</button><div id="extra"></div>`;
+function home(){P.innerHTML=`<button id="info">Админ инфо</button><div id="stats" class="card grid" hidden></div><div class="row"><button data-v="users">User</button><button data-v="tx">Транзакции</button><button data-v="verify">Верифициране</button><button data-v="block">Блокиране</button></div><button id="media">Видео и снимки</button><button id="thm">Теми</button><button class="red" id="wipe">Изтриване на базата данни</button><div id="extra"></div>`;
 $('info').onclick=async()=>{const b=$('stats');b.hidden=!b.hidden;if(b.hidden)return;const s=await call('admin_stats');if(s)b.innerHTML=[['Total Deposit',s.dep],['Total Deposit 24H',s.dep24],['Total Withdrawal',s.wd],['Total Withdrawal 24H',s.wd24],['Total User',s.users],['Total User 24H',s.users24]].map((x,i)=>`<div><small>${x[0]}</small><b>${x[1]}${i<4?' €':''}</b></div>`).join('')};
-P.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>list(b.dataset.v));$('media').onclick=media;
+P.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>list(b.dataset.v));$('media').onclick=media;$('thm').onclick=themesUI;
 $('wipe').onclick=()=>{$('extra').innerHTML=`<div class="card">Всички потребители, транзакции и снимки ще бъдат изтрити завинаги. Въведете паролата:<input id="wp" type="password" inputmode="numeric"><button class="red" id="wy">Изтрий всичко</button></div>`;$('wy').onclick=async()=>{const r=await call('admin_wipe',{p_code:$('wp').value});if(r=='ok'){home();say('Данните са изтрити')}else if(r)say('Грешна парола')}}}
 async function media(){const{data}=await db.from('settings').select('value').eq('key','intro_video').maybeSingle();const url=data?.value;
 $('extra').innerHTML=`<div class="card">Видео за началния екран (MP4, до 50 MB)<input id="file" type="file" accept="video/mp4,video/webm"><button class="white" id="up">Качване</button><input id="link" type="url" placeholder="или поставете линк към видео"><button id="setlink">Запазване на линка</button><p id="verr" style="color:#ff8a80"></p>${url?`<video src="${esc(url)}" controls muted playsinline></video><button class="red" id="rm">Премахване на видеото</button>`:''}</div>`;
@@ -38,6 +39,12 @@ const name=t+(f.type=='video/webm'?'.webm':'.mp4'),{error}=await db.storage.from
 const{error:e2}=await db.rpc('set_video',{p_ticket:t,p_url:db.storage.from('media').getPublicUrl(name).data.publicUrl});
 if(e2){$('up').disabled=false;$('verr').textContent=e2.message;return}
 say('Видеото е качено');media()}}
+async function themesUI(){const{data,error}=await db.from('themes').select('*').order('id');if(error)return say(error.message);const cats=[...new Set(data.map(t=>t.category))];
+$('extra').innerHTML=`<div class="card">Колона (секция)<input id="cat" list="cats" placeholder="Нова или съществуваща"><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>Снимка или видео (до 50 MB)<input id="tf" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"><button class="white" id="tadd">Добавяне на тема</button></div>${data.map(t=>`<div class="card"><small>${esc(t.category)}</small>${t.kind=='video'?`<video src="${esc(t.url)}" muted controls playsinline></video>`:`<img class="shot" src="${esc(t.url)}" alt="">`}<button class="red" data-del="${t.id}">Премахване</button></div>`).join('')}`;
+$('tadd').onclick=async()=>{const f=$('tf').files[0],cat=$('cat').value.trim(),ext={'image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp','video/mp4':'.mp4','video/webm':'.webm'}[f?.type];if(!cat||!ext||f.size>52428800)return say('Въведете колона и изберете файл до 50 MB');
+$('tadd').disabled=true;say('Качване...');const t=await call('admin_ticket');if(!t)return;const{error}=await db.storage.from('media').upload(t+ext,f,{contentType:f.type});if(error){$('tadd').disabled=false;return say(error.message)}
+if(await call('admin_add_theme',{p_category:cat,p_kind:f.type.startsWith('video')?'video':'image',p_url:db.storage.from('media').getPublicUrl(t+ext).data.publicUrl})){say('Темата е добавена');themesUI()}};
+$('extra').querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(await call('admin_del_theme',{p_id:+b.dataset.del}))themesUI()})}
 const pic=u=>u.profile?.photo?`<img src="${esc(u.profile.photo)}" alt="">`:'<span class="ph"></span>';
 async function list(view){const users=await call('admin_people',{p_q:''}),tx=view=='tx'?await call('admin_tx'):[];if(!users||!tx)return;
 const tabs={users:[['Invested',u=>u.invested],['No invest',u=>!u.invested]],tx:[['Депозити',t=>t.type=='deposit'],['Тегления',t=>t.type=='withdrawal']],verify:[['Със снимка',u=>u.selfie],['Без снимка',u=>!u.selfie]]}[view];
