@@ -67,7 +67,13 @@ img.shot,video{max-width:100%;border-radius:16px}
 #msg{position:fixed;bottom:12px;left:16px;right:16px;text-align:center;z-index:9;pointer-events:none;border-radius:30px}
 #msg:not(:empty){background:#2c2c2e;padding:12px}
 path[d="M6 6l12 12M18 6 6 18"]{stroke-width:3}
-.search{margin:0 -6px}
+.search{margin:0 -10px}
+.ptable{border-radius:16px;background:#ffffff0d;box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.pr{display:grid;grid-template-columns:minmax(0,1fr) 96px 38px;border-bottom:1px solid var(--line)}
+.pr:last-child{border-bottom:0}
+.pr input{background:transparent;border-radius:0;min-width:0}
+.pr .rb{border-left:1px solid #ffffff55;text-align:center;padding-left:6px;padding-right:6px}
+.pr .rx{width:38px;padding:0;background:transparent;color:#ff6b61}
 .tg select{font-size:13px;padding:8px;margin-top:5px;border-radius:12px}
 </style></head><body>
 <div id="login"><input id="pin" type="password" inputmode="numeric" maxlength="6" aria-label="Парола"><button class="white" id="in">Вход</button></div>
@@ -163,9 +169,15 @@ if(a=='view'){const u=users.find(u=>u.id==t.account_id);if(u)person(u,txUI)}else
 else if(a&&await call('admin_tx_set',{p_id:t.id,p_status:a=='ok'?'approved':'rejected'})){await txUI();say(a=='ok'?'Одобрено':'Премахнато')}},
 `<div class="card"><small>Такса за теглене (%)</small><div class="acts"><input id="fee" type="number" min="0" max="50" step="0.1" value="${esc(fee.data?.value??1)}"><button id="feeok">Запазване</button></div></div>`);
 $('feeok').onclick=async()=>{if(await call('admin_set_fee',{p_fee:+$('fee').value}))say('Таксата е запазена')}}
+const planRow=(a='',b='')=>`<div class="pr"><input class="ra" aria-label="Информация" placeholder="Информация" value="${esc(a)}"><input class="rb" aria-label="Стойност" placeholder="Стойност" value="${esc(b)}"><button type="button" class="rx" aria-label="Изтриване на реда">✕</button></div>`;
 async function plansUI(){const{data,error}=await db.from('settings').select('value').eq('key','plans').maybeSingle();if(error)return say(error.message);const d=JSON.parse(data?.value||'{}');
-P.innerHTML=bar('Планове')+'<button class="wide" id="keep" hidden></button>'+['Plus','Premium','Metal','Ultra'].map(p=>{const v=d[p]||{};return`<div class="card" data-p="${p}"><b>${p}</b><small>Цена на месец (€)</small><input class="m" type="number" step="0.01" value="${esc(v.m)}"><small>Цена на година (€)</small><input class="y" type="number" step="0.01" value="${esc(v.y)}"><small>По един ред: информация | малка информация вдясно</small><textarea class="r" rows="5">${esc(v.rows)}</textarea></div>`}).join('')+'<button class="white" id="ps">Запазване</button>';
-$('x').onclick=home;lockState('plans');$('ps').onclick=async()=>{const o={};P.querySelectorAll('[data-p]').forEach(k=>{const q=s=>k.querySelector(s).value.trim();o[k.dataset.p]={m:q('.m'),y:q('.y'),rows:q('.r')}});if(await call('admin_set_plans',{p_data:o}))say('Запазено')}}
+P.innerHTML=bar('Планове')+'<button class="wide" id="keep" hidden></button>'+['Plus','Premium','Metal','Ultra'].map(p=>{const v=d[p]||{},rows=(v.rows||'').split('\n').filter(x=>x.trim()).map(x=>{const[a,...b]=x.split('|');return planRow(a.trim(),b.join('|').trim())}).join('');
+return`<div class="card" data-p="${p}"><b>${p}</b><small>Цена на месец (€)</small><input class="m" type="number" step="0.01" value="${esc(v.m)}"><small>Цена на година (€)</small><input class="y" type="number" step="0.01" value="${esc(v.y)}"><small>Отляво информацията, отдясно стойността</small><div class="ptable">${rows||planRow()}</div><button type="button" class="add-row">+ Добавяне на ред</button></div>`}).join('')+'<button class="white" id="ps">Запазване</button>';
+$('x').onclick=home;lockState('plans');
+P.querySelectorAll('[data-p]').forEach(k=>{const t=k.querySelector('.ptable');k.querySelector('.add-row').onclick=()=>{t.insertAdjacentHTML('beforeend',planRow());t.lastElementChild.querySelector('.ra').focus()};t.onclick=e=>e.target.closest('.rx')?.parentElement.remove()});
+$('ps').onclick=async()=>{const o={},clean=v=>v.trim().replace(/[|\n]+/g,' ');P.querySelectorAll('[data-p]').forEach(k=>{const q=s=>k.querySelector(s).value.trim();
+o[k.dataset.p]={m:q('.m'),y:q('.y'),rows:[...k.querySelectorAll('.pr')].map(r=>[clean(r.querySelector('.ra').value),clean(r.querySelector('.rb').value)]).filter(([a,b])=>a||b).map(([a,b])=>`${a}|${b}`).join('\n')}});
+if(await call('admin_set_plans',{p_data:o}))say('Запазено')}}
 async function media(){const{data}=await db.from('settings').select('value').eq('key','intro_video').maybeSingle();const url=data?.value;
 $('extra').innerHTML=`<div class="card">Видео за началния екран (MP4, до 50 MB)<input id="file" type="file" accept="video/mp4,video/webm"><button class="white" id="up">Качване</button><input id="link" type="url" placeholder="или поставете линк към видео"><button id="setlink">Запазване на линка</button><p id="verr" style="color:#ff8a80"></p>${url?`<video src="${esc(url)}" controls muted playsinline></video><button class="red" id="rm">Премахване на видеото</button>`:''}</div>`;
 $('setlink').onclick=async()=>{if(await call('admin_set_video_url',{p_url:$('link').value.trim()})){say('Видеото е запазено');media()}};
@@ -184,7 +196,7 @@ async function themesUI(){const{data,error}=await db.from('themes').select('*').
 const cats=[...new Set(data.map(t=>t.category))];if(tcat&&!cats.includes(tcat))cats.push(tcat);if(!tcat)tcat=cats[0]||'';
 P.innerHTML=`<div class="thead"><button id="x" class="x" aria-label="Затвори"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><b>Фон</b></div><div class="tabs2">${cats.map(c=>`<button data-c="${esc(c)}" class="${c==tcat?'on':''}">${esc(c)}</button>`).join('')}<button id="newc" aria-label="Нова секция">+</button></div>
 <div id="nc" class="card" hidden><input id="ncn" placeholder="Име на новата секция" maxlength="40"><button class="white" id="ncok">Създаване</button></div>
-<div class="tg">${data.filter(t=>t.category==tcat).map(t=>`<div><div class="tv" ${t.kind=='video'?'':`style="background:${esc(t.kind=='css'?t.url:`url('${t.url}') center/cover`)}"`}>${t.kind=='video'?`<video src="${esc(t.url)}#t=0.1" muted playsinline></video>`:''}</div><select data-tp="${t.id}" aria-label="Достъп">${['','Plus','Premium','Metal','Ultra'].map(p=>`<option value="${p}" ${(t.plan||'')==p?'selected':''}>${p?'🔒 '+p:'Безплатна'}</option>`).join('')}</select><button data-ch="${t.id}">Смяна</button><button class="red" data-del="${t.id}">Изтриване</button></div>`).join('')}${tcat?'<div><button id="add" class="tv" aria-label="Добавяне">+</button></div>':''}</div><input id="tf" type="file" accept="${Object.keys(EXT).join()}" hidden>`;
+<div class="tg">${data.filter(t=>t.category==tcat).map(t=>`<div><div class="tv" ${t.kind=='video'?'':`style="background:url('${esc(t.url)}') center/cover"`}>${t.kind=='video'?`<video src="${esc(t.url)}#t=0.1" muted playsinline></video>`:''}</div><select data-tp="${t.id}" aria-label="Достъп">${['','Plus','Premium','Metal','Ultra'].map(p=>`<option value="${p}" ${(t.plan||'')==p?'selected':''}>${p?'🔒 '+p:'Безплатна'}</option>`).join('')}</select><button data-ch="${t.id}">Смяна</button><button class="red" data-del="${t.id}">Изтриване</button></div>`).join('')}${tcat?'<div><button id="add" class="tv" aria-label="Добавяне">+</button></div>':''}</div><input id="tf" type="file" accept="${Object.keys(EXT).join()}" hidden>`;
 let target=null;const tf=$('tf'),pick=id=>{target=id;tf.value='';tf.click()};
 P.querySelectorAll('[data-tp]').forEach(s=>s.onchange=async()=>{if(await call('admin_set_theme_plan',{p_id:+s.dataset.tp,p_plan:s.value}))say(s.value?'Темата се отключва с план '+s.value:'Темата е безплатна')});
 $('x').onclick=photos;P.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{tcat=b.dataset.c;themesUI()});
